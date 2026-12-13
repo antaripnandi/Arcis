@@ -1,5 +1,5 @@
 # Arcis
-
+ 
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4?style=flat-square)
 ![Language](https://img.shields.io/badge/language-Rust-DEA584?style=flat-square)
 ![Stack](https://img.shields.io/badge/UI-Win32%20%C2%B7%20GDI%2B%20%C2%B7%20WPF-22202D?style=flat-square)
@@ -110,7 +110,7 @@ Uses the built-in .NET Framework 4.x C# compiler (`csc.exe`) included with Windo
 - No network requests, analytics, or telemetry.
 
 ## License
-
+             
 Licensed under the [MIT License](LICENSE).
 
 After cargo build --release --locked, run .\Package-Launcher.ps1 to create target\release\Arcis.exe with its Windows icons. Run .\Build-Studio.ps1 and keep Arcis Studio.exe beside Arcis.exe.
