@@ -392,6 +392,7 @@ impl Library {
     }
 }
 
+#[cfg(test)]
 pub fn sector(x: f32, y: f32, old: Option<usize>) -> Option<usize> {
     direction(x, y, old, 8)
 }

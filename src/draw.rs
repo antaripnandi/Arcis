@@ -2,7 +2,6 @@ use super::*;
 use windows_sys::Win32::Graphics::GdiPlus::*;
 const WHITE: u32 = 0xfff6f7fa;
 
-const LAVENDER: u32 = 0xffb59af2;
 const DARK: u32 = 0xff101214;
 const PANEL: u32 = 0xe322202b;
 
@@ -147,6 +146,21 @@ impl Icon {
     }
 
     unsafe fn shell(path: &str) -> Option<Self> {
+        if std::path::Path::new(path)
+            .file_name()
+            .and_then(|f| f.to_str())
+            .is_some_and(|f| f.eq_ignore_ascii_case("calc.exe"))
+        {
+            if let Some(icon) =
+                Self::shell_raw("shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")
+            {
+                return Some(icon);
+            }
+        }
+        Self::shell_raw(path)
+    }
+
+    unsafe fn shell_raw(path: &str) -> Option<Self> {
         let name = wide(path);
         let mut pidl = null_mut();
         let mut info: SHFILEINFOW = zeroed();
@@ -200,29 +214,14 @@ impl Entry {
 }
 
 pub unsafe fn tray_icon() -> HICON {
-    let mut pixels = [0u32; 32 * 32];
-    for (i, pixel) in pixels.iter_mut().enumerate() {
-        let x = (i % 32) as f32 - 15.5;
-        let y = (i / 32) as f32 - 15.5;
-        if x.hypot(y) <= 15.5 {
-            *pixel = if x.hypot(y) > 13.
-                || (x.hypot(y) > 6. && sector(x * 10., y * 10., None) == Some(1))
-            {
-                LAVENDER
-            } else {
-                DARK
-            }
-        }
-    }
-    CreateIcon(
-        null_mut(),
-        32,
-        32,
-        1,
-        32,
-        [0u8; 128].as_ptr(),
-        pixels.as_ptr().cast(),
-    )
+    LoadImageW(
+        GetModuleHandleW(null()),
+        101usize as *const u16,
+        IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON),
+        GetSystemMetrics(SM_CYSMICON),
+        LR_DEFAULTCOLOR,
+    ) as HICON
 }
 struct Canvas(*mut GpGraphics, *mut GpStringFormat, *mut GpSolidFill);
 impl Canvas {
@@ -499,7 +498,7 @@ impl State {
                 self.items.len().div_ceil(8)
             )
         } else {
-            TABS.get(self.tab).copied().unwrap_or("Wheel").into()
+            TABS.get(self.tab).copied().unwrap_or("Arcis").into()
         };
         let paging = self
             .fan

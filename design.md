@@ -60,3 +60,5 @@ The transparent area inside the circle uses alpha 1/255 so Windows still deliver
 Inspect the compiled executable over a light document, a dark window and a busy wallpaper. Check a long window title, empty history, a missing icon, a corner launch and rapid movement between adjacent slots. At 100%, 150% and 200% scaling, icons should stay crisp, the caption should fit, and the target under the pointer should match the highlight. Test keyboard-only operation and reduced motion. Report any cases you did not run.
 
 Use an actual window capture for comparisons. Keep private window titles and user content out of published examples. The baseline changes only with an intentional visual change. Older concepts and the pre-build audit describe earlier options.
+
+Use assets/Arcis.ico for both executables and the notification area. The approved upright source is assets/Arcis.png.

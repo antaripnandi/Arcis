@@ -21,10 +21,10 @@ It runs as a single native Rust executable with no Electron, no WebView, and no 
 - **Expanding radial branches** — Hover a dotted segment to unfold up to 6 floating shortcuts along the same curve: **Open windows**, **Recent**, **Most used**, **Settings**, or your own **Custom groups**.
 - **Real Windows icons** — Pulls native icons directly from installed apps, Start Menu shortcuts, and running windows.
 - **Foreground-aware switching** — Restores minimized windows and brings Windows Settings pages (`Wi-Fi`, `Sound`, `Bluetooth`, `Display`, `Notifications`, `Personalize`) straight to the foreground.
-- **Separate customization editor** — Configure slots, groups, accent colors, opacity, icon sizing, animation speed, and hotkeys in **Wheel Studio**, which exits completely when closed and uses zero memory in the background.
+- **Separate customization editor** — Configure slots, groups, accent colors, opacity, icon sizing, animation speed, and hotkeys in **Arcis Studio**, which exits completely when closed and uses zero memory in the background.
 
 <p align="center">
-  <img src="assets/studio.png" alt="Wheel Studio layout and appearance customization window" width="84%" />
+  <img src="assets/studio.png" alt="Arcis Studio layout and appearance customization window" width="84%" />
 </p>
 
 ## Resource footprint
@@ -33,7 +33,7 @@ Measured on Windows 11 x64 with the launcher running idle in the system tray:
 
 | Metric | Measured value | Notes |
 | --- | --- | --- |
-| Idle private memory | ~8.1 MB | Single native Rust process (`Wheel.exe`) |
+| Idle private memory | ~8.1 MB | Single native Rust process (`Arcis.exe`) |
 | Idle working set | ~27.6 MB | Drops icon handles for closed windows on hide |
 | Idle CPU usage | 0% | Pure `GetMessageW` event loop; timers only run during active animations |
 | Launcher binary | ~962 KB | Release build (`opt-level = "s"`, stripped) |
@@ -43,8 +43,8 @@ Measured on Windows 11 x64 with the launcher running idle in the system tray:
 
 ## Quick start
 
-1. Download `Wheel.exe` and `Wheel Studio.exe` from this repository and keep them in the same folder.
-2. Run `Wheel.exe`. It opens immediately and adds a small icon to the notification area.
+1. Download `Arcis.exe` and `Arcis Studio.exe` from this repository and keep them in the same folder.
+2. Run `Arcis.exe`. It opens immediately and adds a small icon to the notification area.
 3. Press **`Ctrl + Shift + Space`** anytime to open or dismiss the wheel.
 4. Right-click the wheel or tray icon and choose **Customize Wheel…** (or press **`F4`**) to open the Studio editor.
 
@@ -67,7 +67,7 @@ Arcis does not modify the Windows Registry, does not add itself to startup, and 
 
 ## Building from source
 
-### Launcher (`Wheel.exe`)
+### Launcher (`Arcis.exe`)
 
 Requires Rust on Windows (`x86_64-pc-windows-gnu` or `x86_64-pc-windows-msvc`):
 
@@ -78,7 +78,7 @@ cargo build --release --locked
 
 The compiled executable is written to `target\release\wheel.exe`.
 
-### Customization editor (`Wheel Studio.exe`)
+### Customization editor (`Arcis Studio.exe`)
 
 Uses the built-in .NET Framework 4.x C# compiler (`csc.exe`) included with Windows—no Visual Studio required:
 
@@ -95,11 +95,11 @@ Uses the built-in .NET Framework 4.x C# compiler (`csc.exe`) included with Windo
 │   ├── draw.rs          # GDI+ layered-window renderer, animations, and native icon extraction
 │   └── model.rs         # Layout persistence, radial hit-testing, and time-decayed usage ranking
 ├── Studio.cs            # Standalone WPF editor for slots, custom groups, and appearance
-├── Build-Studio.ps1     # One-command build script for Wheel Studio.exe
+├── Build-Studio.ps1     # One-command build script for Arcis Studio.exe
 ├── design.md            # Visual geometry, motion rules, and UI design guidelines
 ├── assets/              # Live captures of the launcher and Studio editor
-├── Wheel.exe            # Prebuilt Windows x64 launcher
-└── Wheel Studio.exe     # Prebuilt Windows x64 customization editor
+├── Arcis.exe            # Prebuilt Windows x64 launcher
+└── Arcis Studio.exe     # Prebuilt Windows x64 customization editor
 ```
 
 ## Privacy & local storage
@@ -112,3 +112,5 @@ Uses the built-in .NET Framework 4.x C# compiler (`csc.exe`) included with Windo
 ## License
 
 Licensed under the [MIT License](LICENSE).
+
+After cargo build --release --locked, run .\Package-Launcher.ps1 to create target\release\Arcis.exe with its Windows icons. Run .\Build-Studio.ps1 and keep Arcis Studio.exe beside Arcis.exe.

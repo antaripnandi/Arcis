@@ -34,7 +34,7 @@ unsafe fn warn(text: &str) {
     MessageBoxW(
         null_mut(),
         wide(text).as_ptr(),
-        w!("Wheel"),
+        w!("Arcis"),
         MB_OK | MB_ICONWARNING,
     );
 }
@@ -132,11 +132,25 @@ struct State {
 impl State {
     fn new() -> Self {
         #[cfg(not(test))]
-        let file = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default())
-            .join("Wheel/state.tsv");
+        let file = {
+            let base = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
+            let dir = base.join("Arcis");
+            let legacy = base.join("Wheel");
+            if !dir.exists() && legacy.exists() {
+                let _ = std::fs::create_dir_all(&dir);
+                for f in ["layout.tsv", "state.tsv", "catalog.tsv"] {
+                    let src = legacy.join(f);
+                    let dst = dir.join(f);
+                    if src.exists() && !dst.exists() {
+                        let _ = std::fs::copy(src, dst);
+                    }
+                }
+            }
+            dir.join("state.tsv")
+        };
         #[cfg(test)]
         let file = std::env::temp_dir()
-            .join(format!("wheel-isolated-{}", std::process::id()))
+            .join(format!("arcis-isolated-{}", std::process::id()))
             .join("state.tsv");
         let mut lib = Library::load(&file, now());
         let layout = Layout::read(&file.with_file_name("layout.tsv"), &mut lib);
@@ -170,7 +184,7 @@ impl State {
     }
     fn save(&self) {
         if let Err(e) = self.lib.save(&self.file) {
-            unsafe { warn(&format!("Could not save Wheel preferences.\n{e}")) }
+            unsafe { warn(&format!("Could not save Arcis preferences.\n{e}")) }
         }
     }
     unsafe fn refresh(&mut self) {
@@ -663,7 +677,7 @@ impl State {
         if m.is_null() {
             return;
         }
-        AppendMenuW(m, MF_STRING, 15, w!("Customize Wheel…"));
+        AppendMenuW(m, MF_STRING, 15, w!("Customize Arcis…"));
         AppendMenuW(m, MF_SEPARATOR, 0, null());
         if item.is_some() {
             for (i, &a) in self.lib.pins.iter().enumerate() {
@@ -693,8 +707,8 @@ impl State {
             w!("Translucent segments"),
         );
         AppendMenuW(m, MF_STRING, 11, w!("Clear history…"));
-        AppendMenuW(m, MF_STRING, 12, w!("How to use Wheel"));
-        AppendMenuW(m, MF_STRING, 13, w!("Quit Wheel"));
+        AppendMenuW(m, MF_STRING, 12, w!("How to use Arcis"));
+        AppendMenuW(m, MF_STRING, 13, w!("Quit Arcis"));
         let p = cursor();
         SetForegroundWindow(h);
         let cmd = TrackPopupMenu(m, TPM_RETURNCMD | TPM_RIGHTBUTTON, p.x, p.y, 0, h, null());
@@ -717,7 +731,7 @@ impl State {
                 if MessageBoxW(
                     h,
                     w!("Clear recent and most used history? Pins will stay."),
-                    w!("Wheel"),
+                    w!("Arcis"),
                     MB_YESNO | MB_DEFBUTTON2,
                 ) == IDYES
                 {
@@ -730,7 +744,7 @@ impl State {
                 }
             }
             12 => {
-                MessageBoxW(h,w!("Use your configured shortcut to open Wheel. Hold its last key and point, then release to select. Near edges use a click.\n\nType an app name to search Start shortcuts. Right-click a result to pin it.\n\nArrow keys select and change pages. Click the center or press Tab for pages and quick settings. Hover a dotted segment to reveal shortcuts. Click the parent segment or scroll to see more. Page Up / Down shows more. Enter opens, F2 pins, Esc cancels.\n\nRecent and Most used count launches from Wheel. Right-click the tray icon to quit."),w!("Wheel"),MB_OK);
+                MessageBoxW(h,w!("Use your configured shortcut to open Arcis. Hold its last key and point, then release to select. Near edges use a click.\n\nType an app name to search Start shortcuts. Right-click a result to pin it.\n\nArrow keys select and change pages. Click the center or press Tab for pages and quick settings. Hover a dotted segment to reveal shortcuts. Click the parent segment or scroll to see more. Page Up / Down shows more. Enter opens, F2 pins, Esc cancels.\n\nRecent and Most used count launches from Arcis. Right-click the tray icon to quit."),w!("Arcis"),MB_OK);
             }
             13 => PostQuitMessage(0),
             15 => {
@@ -798,23 +812,23 @@ unsafe extern "system" fn proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESU
 }
 unsafe fn run() {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
-    if !FindWindowW(w!("WheelLauncher"), w!("Wheel")).is_null() {
+    if !FindWindowW(w!("ArcisLauncher"), w!("Arcis")).is_null() {
         return;
     }
     let class = WNDCLASSW {
         lpfnWndProc: Some(proc),
         hInstance: GetModuleHandleW(null()),
         hCursor: LoadCursorW(null_mut(), IDC_ARROW),
-        lpszClassName: w!("WheelLauncher"),
+        lpszClassName: w!("ArcisLauncher"),
         ..zeroed()
     };
     if RegisterClassW(&class) == 0 {
-        return warn("Could not register the Wheel window.");
+        return warn("Could not register the Arcis window.");
     }
     let h = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TOOLWINDOW,
         class.lpszClassName,
-        w!("Wheel"),
+        w!("Arcis"),
         WS_POPUP,
         0,
         0,
@@ -826,7 +840,7 @@ unsafe fn run() {
         null(),
     );
     if h.is_null() {
-        return warn("Could not create Wheel.");
+        return warn("Could not create Arcis.");
     }
     let mut state = State::new();
     if RegisterHotKey(
@@ -837,7 +851,7 @@ unsafe fn run() {
     ) == 0
     {
         warn(
-            "This shortcut is busy. Use the tray menu to choose another shortcut in Wheel Studio.",
+            "This shortcut is busy. Use the tray menu to choose another shortcut in Arcis Studio.",
         );
     }
     let icon = draw::tray_icon();
@@ -854,10 +868,10 @@ unsafe fn run() {
         },
         ..zeroed()
     };
-    let tip = wide("Wheel  •  Right-click to customize");
+    let tip = wide("Arcis  •  Right-click to customize");
     tray.szTip[..tip.len()].copy_from_slice(&tip);
     if Shell_NotifyIconW(NIM_ADD, &tray) == 0 {
-        warn("Wheel could not add its tray control.");
+        warn("Arcis could not add its tray control.");
         DestroyWindow(h);
         return;
     }
@@ -1049,12 +1063,12 @@ unsafe fn run() {
 }
 fn studio(slot: Option<usize>) {
     let result = std::env::current_exe().and_then(|p| {
-        std::process::Command::new(p.with_file_name("Wheel Studio.exe"))
+        std::process::Command::new(p.with_file_name("Arcis Studio.exe"))
             .arg(slot.unwrap_or(0).to_string())
             .spawn()
     });
     if result.is_err() {
-        unsafe { warn("Place Wheel Studio.exe next to Wheel.exe.") }
+        unsafe { warn("Place Arcis Studio.exe next to Arcis.exe.") }
     }
 }
 fn main() {

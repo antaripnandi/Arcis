@@ -15,11 +15,14 @@ using System.Diagnostics;
 using System.Text;
 using System.Globalization;
 using System.Threading;
+using System.Windows.Threading;
 using Shape=System.Windows.Shapes.Path;
 
 class Studio:Window {
  const string Shell=@"shell:AppsFolder\";
- static string root=Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"),"Wheel");
+ const string CalcApp=@"shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App";
+ static string root=Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"),"Arcis");
+ static string legacyRoot=Path.Combine(Environment.GetEnvironmentVariable("LOCALAPPDATA"),"Wheel");
  static string layout=Path.Combine(root,"layout.tsv");
  static string catalog=Path.Combine(root,"catalog.tsv");
  static readonly UTF8Encoding utf=new UTF8Encoding(false);
@@ -28,28 +31,94 @@ class Studio:Window {
  static readonly string[] glyphs={"\ue8a5","\ue8b7","\ue737","\ue81c","\ue735","\ue718","\ue713","\ue710"};
  static readonly string[] systemPages={"Wi-Fi","Sound","Bluetooth","Display","Notifications","Personalization","Storage","Apps","Power","Windows Update"};
  static readonly string[] uris={"network-wifi","sound","bluetooth","display","notifications","personalization","storagesense","appsfeatures","powersleep","windowsupdate"};
+ static readonly string[] settingGlyphs={"\ue701","\ue767","\ue702","\ue7f4","\uea8f","\ue771","\ueda2","\ue71d","\ue7e8","\ue895"};
  static readonly Dictionary<string,string> apps=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
- static readonly Dictionary<string,ImageSource> images=new Dictionary<string,ImageSource>();
+ static readonly Dictionary<string,ImageSource> images=new Dictionary<string,ImageSource>(StringComparer.OrdinalIgnoreCase);
  [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern IntPtr FindWindow(string cls,string title);
  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h,uint msg,IntPtr w,IntPtr l);
  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
  [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
+ [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+ [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr hdc);
+ [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr hdc);
+ [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h,int size,out BITMAP bmp);
+ [DllImport("gdi32.dll")] static extern int GetDIBits(IntPtr hdc,IntPtr hbm,uint start,uint lines,byte[] bits,ref BITMAPINFO bi,uint usage);
  [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern int SHParseDisplayName(string path,IntPtr bc,out IntPtr id,uint mask,IntPtr attrs);
  [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern IntPtr SHGetFileInfo(IntPtr pidl,uint attr,IntPtr info,uint size,uint flags);
+ [DllImport("shell32.dll",CharSet=CharSet.Unicode)] static extern int SHCreateItemFromParsingName(string path,IntPtr bc,ref Guid riid,out IShellItemImageFactory ppv);
+ [StructLayout(LayoutKind.Sequential)] struct SIZE { public int cx,cy; }
+ [StructLayout(LayoutKind.Sequential)] struct BITMAP { public int type,w,h,stride; public ushort planes,bpp; public IntPtr bits; }
+ [StructLayout(LayoutKind.Sequential)] struct BITMAPINFO { public uint size; public int w,h; public ushort planes,bpp; public uint comp,imgSize; public int xp,yp; public uint clrUsed,clrImp; }
+ [ComImport,InterfaceType(ComInterfaceType.InterfaceIsIUnknown),Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+ interface IShellItemImageFactory { void GetImage(SIZE size,int flags,out IntPtr phbm); }
+ static bool IsCalc(string path){
+    if(String.IsNullOrEmpty(path))return false;
+    string f=Path.GetFileName(path);
+    return f.Equals("calc.exe",StringComparison.OrdinalIgnoreCase);
+ }
+ static string IconKey(string path){return IsCalc(path)?CalcApp:path;}
+ static string SettingGlyph(string path){
+    if(path!=null&&path.StartsWith("ms-settings:",StringComparison.OrdinalIgnoreCase)){
+        string sub=path.Substring(12);
+        int i=Array.IndexOf(uris,sub);
+        return i>=0?settingGlyphs[i]:"\ue713";
+    }
+    return null;
+ }
+ static ImageSource ShellFactoryIcon(string path){
+    IntPtr hbm=IntPtr.Zero,dc=IntPtr.Zero;
+    try{
+        Guid g=new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+        IShellItemImageFactory fac;
+        if(SHCreateItemFromParsingName(path,IntPtr.Zero,ref g,out fac)!=0||fac==null)return null;
+        fac.GetImage(new SIZE{cx=64,cy=64},0x10,out hbm);
+        if(hbm==IntPtr.Zero)return null;
+        BITMAP bm;
+        if(GetObject(hbm,Marshal.SizeOf(typeof(BITMAP)),out bm)==0||bm.w<=0||bm.h<=0)return null;
+        var bi=new BITMAPINFO{size=(uint)Marshal.SizeOf(typeof(BITMAPINFO)),w=bm.w,h=-bm.h,planes=1,bpp=32};
+        var buf=new byte[bm.w*bm.h*4];
+        dc=CreateCompatibleDC(IntPtr.Zero);
+        if(GetDIBits(dc,hbm,0,(uint)bm.h,buf,ref bi,0)==0)return null;
+        bool hasAlpha=false;
+        for(int i=3;i<buf.Length;i+=4)if(buf[i]!=0){hasAlpha=true;break;}
+        var src=BitmapSource.Create(bm.w,bm.h,96,96,hasAlpha?PixelFormats.Bgra32:PixelFormats.Bgr32,null,buf,bm.w*4);
+        src.Freeze();return src;
+    }catch(Exception){return null;}
+    finally{if(dc!=IntPtr.Zero)DeleteDC(dc);if(hbm!=IntPtr.Zero)DeleteObject(hbm);}
+ }
  static ImageSource AppIcon(string path){
+    if(String.IsNullOrEmpty(path)||path.StartsWith("ms-settings:",StringComparison.OrdinalIgnoreCase))return null;
+    string key=IconKey(path);
     ImageSource icon;
-    if(images.TryGetValue(path,out icon))return icon;
+    if(images.TryGetValue(key,out icon))return icon;
+    if(key.StartsWith(Shell,StringComparison.OrdinalIgnoreCase)){
+        icon=ShellFactoryIcon(key);
+        if(icon!=null){images[key]=icon;return icon;}
+    }
     IntPtr id=IntPtr.Zero,data=IntPtr.Zero,h=IntPtr.Zero;
     try{
-        if(SHParseDisplayName(path,IntPtr.Zero,out id,0,IntPtr.Zero)!=0)return null;
+        if(SHParseDisplayName(key,IntPtr.Zero,out id,0,IntPtr.Zero)!=0){
+            if(key!=path&&SHParseDisplayName(path,IntPtr.Zero,out id,0,IntPtr.Zero)!=0){images[key]=null;return null;}
+        }
         data=Marshal.AllocHGlobal(696);
-        if(SHGetFileInfo(id,0,data,696,0x108)==IntPtr.Zero)return null;
+        if(SHGetFileInfo(id,0,data,696,0x108)==IntPtr.Zero){images[key]=null;return null;}
         h=Marshal.ReadIntPtr(data);
-        if(h==IntPtr.Zero)return null;
+        if(h==IntPtr.Zero){images[key]=null;return null;}
         icon=Imaging.CreateBitmapSourceFromHIcon(h,Int32Rect.Empty,BitmapSizeOptions.FromEmptyOptions());
-        icon.Freeze();images[path]=icon;return icon;
-    }catch(Exception){return null;}
+        icon.Freeze();images[key]=icon;return icon;
+    }catch(Exception){images[key]=null;return null;}
     finally{if(h!=IntPtr.Zero)DestroyIcon(h);if(data!=IntPtr.Zero)Marshal.FreeHGlobal(data);if(id!=IntPtr.Zero)Marshal.FreeCoTaskMem(id);}
+ }
+ static void MigrateLegacyData(){
+    try{
+        if(!Directory.Exists(root)&&Directory.Exists(legacyRoot)){
+            Directory.CreateDirectory(root);
+            foreach(var f in new[]{"layout.tsv","state.tsv","catalog.tsv"}){
+                string src=Path.Combine(legacyRoot,f),dst=Path.Combine(root,f);
+                if(File.Exists(src)&&!File.Exists(dst))File.Copy(src,dst);
+            }
+        }
+    }catch(Exception){}
  }
  static void Write(string file,IEnumerable<string> rows){
     Directory.CreateDirectory(root);
@@ -95,6 +164,7 @@ class Studio:Window {
  static string TargetName(string p){
     string n;
     if(apps.TryGetValue(p,out n))return n;
+    if(IsCalc(p))return "Calculator";
     if(p.StartsWith("ms-settings:"))return p.Substring(12);
     return Path.GetFileNameWithoutExtension(p);
  }
@@ -191,11 +261,11 @@ class Studio:Window {
     }
     try{
         Write(layout,Lines());
-        IntPtr h=FindWindow("WheelLauncher","Wheel");
+        IntPtr h=FindWindow("ArcisLauncher","Arcis");
         if(h!=IntPtr.Zero)PostMessage(h,0x8000+40,IntPtr.Zero,IntPtr.Zero);
-        else Process.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Wheel.exe"));
+        else Process.Start(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"Arcis.exe"));
         dirty=false;status.Text="Saved   ·   Ctrl + Shift + "+(key==32?"Space":((char)key).ToString());
-    }catch(Exception ex){MessageBox.Show(ex.Message,"Wheel Studio");}
+    }catch(Exception ex){MessageBox.Show(ex.Message,"Arcis Studio");}
  }
  static Point Pt(double r,double a){a*=Math.PI/180;return new Point(220+Math.Sin(a)*r,220-Math.Cos(a)*r);}
  static void Place(Canvas c,FrameworkElement e,Point p,double w,double h){
@@ -227,9 +297,11 @@ class Studio:Window {
         Point p=Pt(132,a);
         if(ico!=null){
             var pic=new Image{Source=ico,IsHitTestVisible=false};
+            RenderOptions.SetBitmapScalingMode(pic,BitmapScalingMode.HighQuality);
             Place(wheel,pic,p,iconSize*.91,iconSize*.91);
         }else{
-            var g=Text(glyphs[s.kind],29,i==index?"#191920":"#ECEBF7");
+            string sg=s.kind==0&&s.targets.Count>0?SettingGlyph(s.targets[0]):null;
+            var g=Text(sg??glyphs[s.kind],29,i==index?"#191920":"#ECEBF7");
             g.FontFamily=new FontFamily("Segoe MDL2 Assets");g.TextAlignment=TextAlignment.Center;g.IsHitTestVisible=false;
             Place(wheel,g,p,52,32);
         }
@@ -266,9 +338,34 @@ class Studio:Window {
         if(dlg.ShowDialog()==System.Windows.Forms.DialogResult.OK)Assign(dlg.SelectedPath);
     }
  }
+ static FrameworkElement ItemRow(string path,string label){
+    var row=Row();
+    string sg=SettingGlyph(path);
+    if(sg!=null){
+        var g=Text(sg,16,"#D5CCFF");
+        g.FontFamily=new FontFamily("Segoe MDL2 Assets");
+        g.Width=20;g.TextAlignment=TextAlignment.Center;g.Margin=new Thickness(0,0,10,0);
+        row.Children.Add(g);
+    }else{
+        var img=new Image{Width=20,Height=20,Margin=new Thickness(0,0,10,0),Stretch=Stretch.Uniform};
+        RenderOptions.SetBitmapScalingMode(img,BitmapScalingMode.HighQuality);
+        ImageSource cached;
+        if(images.TryGetValue(IconKey(path),out cached)){img.Source=cached;}
+        else{
+            bool loaded=false;
+            img.Loaded+=(o,e)=>{
+                if(loaded)return;loaded=true;
+                img.Dispatcher.BeginInvoke(DispatcherPriority.Background,(Action)(()=>{img.Source=AppIcon(path);}));
+            };
+        }
+        row.Children.Add(img);
+    }
+    row.Children.Add(Text(label,14));
+    return row;
+ }
  void Target(Panel p,string path,int i){
     var row=Columns(0);var s=slots[index];
-    var n=Text(TargetName(path),14);n.ToolTip=path;Add(row,n);
+    var n=ItemRow(path,TargetName(path));n.ToolTip=path;Add(row,n);
     var actions=Row();
     if(s.kind==1){
         if(i>0)Add(actions,Btn("↑",()=>Change(()=>s.targets.Reverse(i-1,2))));
@@ -294,7 +391,7 @@ class Studio:Window {
     Action fill=()=>{
         box.Items.Clear();
         foreach(var kv in apps.Where(x=>x.Value.IndexOf(search.Text,StringComparison.CurrentCultureIgnoreCase)>=0).OrderBy(x=>x.Value)){
-            var item=new ListBoxItem{Content=kv.Value,Tag=kv.Key,ToolTip=kv.Key,Padding=new Thickness(10,6,8,6)};
+            var item=new ListBoxItem{Content=ItemRow(kv.Key,kv.Value),Tag=kv.Key,ToolTip=kv.Key,Padding=new Thickness(10,6,8,6)};
             box.Items.Add(item);
         }
     };
@@ -368,10 +465,10 @@ class Studio:Window {
     name.TextChanged+=(o,e)=>{if(first){undo.Push(Lines());first=false;}redo.Clear();s.title=Clean(name.Text);dirty=true;Preview();};
     Add(inspector,name,5);
     if(s.kind==0||s.kind==1||s.kind==7)Picker();
-    else Hint(inspector,new[]{"","","Shows running windows, including minimized ones. Hover to expand and scroll for more.","Shows your latest launches from Wheel, newest first.","Ranks launches from Wheel, giving more weight to recent use.","Expands your existing eight pins. Right-click a result in Wheel to change a pin.","Opens a fan of Windows settings. Choose Custom group to pick individual settings and change their order.","Keeps this direction free. Selecting it opens the editor."}[s.kind]);
+    else Hint(inspector,new[]{"","","Shows running windows, including minimized ones. Hover to expand and scroll for more.","Shows your latest launches from Arcis, newest first.","Ranks launches from Arcis, giving more weight to recent use.","Expands your existing eight pins. Right-click a result in Arcis to change a pin.","Opens a fan of Windows settings. Choose Custom group to pick individual settings and change their order.","Keeps this direction free. Selecting it opens the editor."}[s.kind]);
  }
  void Build(){
-    Title="Wheel Studio";Width=1040;Height=Math.Min(800,SystemParameters.WorkArea.Height);MinWidth=920;MinHeight=Math.Min(635,SystemParameters.WorkArea.Height);
+    Title="Arcis Studio";Width=1040;Height=Math.Min(800,SystemParameters.WorkArea.Height);MinWidth=920;MinHeight=Math.Min(635,SystemParameters.WorkArea.Height);
     WindowStartupLocation=WindowStartupLocation.CenterScreen;
     Background=BrushOf("#191920");FontFamily=new FontFamily("Segoe UI Variable Text, Segoe UI");FontSize=14;
     Resources.Add(typeof(Button),XamlReader.Parse(@"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'>
@@ -385,11 +482,11 @@ class Studio:Window {
     </ControlTemplate></Setter.Value></Setter></Style>"));
     var dock=new DockPanel();Content=dock;
     var top=Columns(0);top.Margin=new Thickness(28,17,22,17);DockPanel.SetDock(top,Dock.Top);
-    var name=Row();Add(name,Heading("Wheel Studio",21));summary=Text("",13,"#C6B0FF");summary.Margin=new Thickness(16,0,0,0);Add(name,summary);Add(top,name);
+    var name=Row();Add(name,Heading("Arcis Studio",21));summary=Text("",13,"#C6B0FF");summary.Margin=new Thickness(16,0,0,0);Add(name,summary);Add(top,name);
     var actions=Row();
     back=Btn("Undo",()=>Undo(false));forward=Btn("Redo",()=>Undo(true));
     Add(actions,back);Add(actions,forward);
-    Add(actions,Btn("Reset",()=>{if(MessageBox.Show(this,"Reset the layout and appearance? Apply to save.","Wheel Studio",MessageBoxButton.OKCancel)==MessageBoxResult.OK)Change(()=>{Defaults();index=0;});}));
+    Add(actions,Btn("Reset",()=>{if(MessageBox.Show(this,"Reset the layout and appearance? Apply to save.","Arcis Studio",MessageBoxButton.OKCancel)==MessageBoxResult.OK)Change(()=>{Defaults();index=0;});}));
     Add(actions,Btn("Apply changes",Apply,true));Right(top,actions);Add(dock,top);
     var foot=Columns(0);foot.Margin=new Thickness(28,12,24,12);DockPanel.SetDock(foot,Dock.Bottom);
     status=Text("",13,"#CFBFFF");Add(foot,status);
@@ -414,13 +511,14 @@ class Studio:Window {
         if(e.Key==Key.S){Apply();e.Handled=true;}
         else if(!(e.OriginalSource is TextBox)&&(e.Key==Key.Z||e.Key==Key.Y)){Undo(e.Key==Key.Y);e.Handled=true;}
     };
-    Closing+=(o,e)=>{if(dirty&&MessageBox.Show(this,"Discard unapplied changes?","Wheel Studio",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)e.Cancel=true;};
+    Closing+=(o,e)=>{if(dirty&&MessageBox.Show(this,"Discard unapplied changes?","Arcis Studio",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)e.Cancel=true;};
     Refresh();
  }
  [STAThread] static void Main(string[] args){
     try{
+        MigrateLegacyData();
         if(args.Contains("--catalog")){try{Discover();}catch(Exception){}return;}
-        var other=FindWindow(null,"Wheel Studio");if(other!=IntPtr.Zero){SetForegroundWindow(other);return;}
+        var other=FindWindow(null,"Arcis Studio");if(other!=IntPtr.Zero){SetForegroundWindow(other);return;}
         var app=new Application();
         var studio=new Studio();
         try{Discover();}catch(Exception){if(File.Exists(catalog))foreach(var row in File.ReadAllLines(catalog)){var t=row.Split('\t');if(t.Length==2)apps[t[1]]=t[0];}}
@@ -428,11 +526,11 @@ class Studio:Window {
         for(int i=0;i<uris.Length;i++)apps["ms-settings:"+uris[i]]=systemPages[i]+" settings";
         studio.Defaults();
         if(File.Exists(layout))try{studio.Read(File.ReadAllLines(layout));}catch(Exception){
-            studio.Defaults();MessageBox.Show("This layout could not be read. Your original file is unchanged until you apply a new layout.","Wheel Studio");
+            studio.Defaults();MessageBox.Show("This layout could not be read. Your original file is unchanged until you apply a new layout.","Arcis Studio");
         }
         int n;if(args.Length>0&&Int32.TryParse(args[0],out n))studio.index=Math.Max(0,Math.Min(studio.count-1,n));
         studio.Build();
         app.Run(studio);
-    }catch(Exception ex){MessageBox.Show(ex.Message,"Wheel Studio");}
+    }catch(Exception ex){MessageBox.Show(ex.Message,"Arcis Studio");}
  }
 }
