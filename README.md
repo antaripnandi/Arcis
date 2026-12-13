@@ -1,5 +1,5 @@
 # Arcis
- 
+  
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4?style=flat-square)
 ![Language](https://img.shields.io/badge/language-Rust-DEA584?style=flat-square)
 ![Stack](https://img.shields.io/badge/UI-Win32%20%C2%B7%20GDI%2B%20%C2%B7%20WPF-22202D?style=flat-square)
