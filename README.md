@@ -1,9 +1,19 @@
-# Arcis
- 
+<div align="center">
+
+<br />
+
+<img src="assets/Arcis.png" alt="Arcis logo" width="140" />
+
+<h1>Arcis</h1>
+
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4?style=flat-square)
 ![Language](https://img.shields.io/badge/language-Rust-DEA584?style=flat-square)
 ![Stack](https://img.shields.io/badge/UI-Win32%20%C2%B7%20GDI%2B%20%C2%B7%20WPF-22202D?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-B59AF2?style=flat-square)
+
+<br />
+
+</div>
 
 Arcis is a lightweight radial launcher for Windows 11, built around directional muscle memory. Press a shortcut, flick toward an app, open window, or system setting, and get straight back to what you were doing—without leaving the mouse or digging through the taskbar.
 
